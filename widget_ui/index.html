@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AVI Widget</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: transparent;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .widget-container {
+    width: 320px;
+    height: 470px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: radial-gradient(ellipse at 50% 40%, rgba(0,255,255,0.06) 0%, rgba(0,20,40,0.92) 70%);
+    border: 1px solid rgba(0,255,255,0.3);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0,255,255,0.15), inset 0 0 80px rgba(0,40,80,0.5);
+  }
+
+  /* Сканирующие линии фона */
+  .scanlines {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 3px,
+      rgba(0,255,255,0.015) 3px,
+      rgba(0,255,255,0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 10;
+    border-radius: 16px;
+  }
+
+  /* Угловые декоры */
+  .corner { position: absolute; width: 16px; height: 16px; z-index: 20; }
+  .corner-tl { top: 8px; left: 8px; border-top: 2px solid #00ffff; border-left: 2px solid #00ffff; }
+  .corner-tr { top: 8px; right: 8px; border-top: 2px solid #00ffff; border-right: 2px solid #00ffff; }
+  .corner-bl { bottom: 8px; left: 8px; border-bottom: 2px solid #00ffff; border-left: 2px solid #00ffff; }
+  .corner-br { bottom: 8px; right: 8px; border-bottom: 2px solid #00ffff; border-right: 2px solid #00ffff; }
+
+  /* Заголовок */
+  .header {
+    width: 100%;
+    padding: 10px 16px 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 15;
+  }
+
+  .title {
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: rgba(0,255,255,0.7);
+    text-transform: uppercase;
+  }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #00ffff;
+    box-shadow: 0 0 8px #00ffff;
+    animation: pulse-dot 2s infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* Аватар */
+  .avatar-zone {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    width: 100%;
+  }
+
+  .avatar-glow {
+    position: absolute;
+    width: 200px; height: 200px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,255,255,0.12) 0%, transparent 70%);
+    animation: glow-pulse 3s ease-in-out infinite;
+  }
+
+  @keyframes glow-pulse {
+    0%, 100% { transform: scale(1); opacity: 0.8; }
+    50% { transform: scale(1.2); opacity: 0.4; }
+  }
+
+  .avatar-img {
+    width: 200px;
+    height: 240px;
+    object-fit: contain;
+    position: relative;
+    z-index: 5;
+    filter: drop-shadow(0 0 12px rgba(0,255,255,0.6));
+    transition: filter 0.3s ease;
+  }
+
+  .avatar-img.speaking {
+    filter: drop-shadow(0 0 20px rgba(0,255,255,0.9)) brightness(1.15);
+    animation: speaking-anim 0.4s ease-in-out infinite alternate;
+  }
+
+  .avatar-img.listening {
+    filter: drop-shadow(0 0 16px rgba(100,255,200,0.8));
+    animation: listen-anim 1s ease-in-out infinite;
+  }
+
+  .avatar-img.thinking {
+    filter: drop-shadow(0 0 14px rgba(200,100,255,0.7));
+    animation: think-anim 1.5s ease-in-out infinite;
+  }
+
+  @keyframes speaking-anim {
+    from { filter: drop-shadow(0 0 16px rgba(0,255,255,0.8)) brightness(1.1); }
+    to   { filter: drop-shadow(0 0 24px rgba(0,255,255,1.0)) brightness(1.2); }
+  }
+
+  @keyframes listen-anim {
+    0%, 100% { transform: scale(1.0); }
+    50% { transform: scale(1.03); }
+  }
+
+  @keyframes think-anim {
+    0%, 100% { filter: drop-shadow(0 0 14px rgba(200,100,255,0.7)); }
+    50% { filter: drop-shadow(0 0 22px rgba(100,200,255,0.9)); }
+  }
+
+  /* Индикатор состояния */
+  .state-bar {
+    width: 100%;
+    padding: 4px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 15;
+  }
+
+  .state-icon {
+    font-size: 14px;
+    min-width: 18px;
+    text-align: center;
+  }
+
+  .state-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: rgba(0,255,255,0.6);
+    text-transform: uppercase;
+    transition: color 0.3s;
+  }
+
+  .state-label.active { color: #00ffff; }
+
+  /* Речевой пузырь */
+  .speech-bubble {
+    width: calc(100% - 24px);
+    margin: 0 12px 4px;
+    padding: 10px 14px;
+    background: rgba(0,30,50,0.85);
+    border: 1px solid rgba(0,255,255,0.3);
+    border-radius: 10px;
+    min-height: 52px;
+    max-height: 80px;
+    overflow: hidden;
+    z-index: 15;
+    transition: opacity 0.3s;
+    position: relative;
+  }
+
+  .speech-text {
+    font-size: 11px;
+    color: rgba(220,255,255,0.9);
+    line-height: 1.5;
+    word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .speech-text.typing::after {
+    content: '▋';
+    animation: blink 0.7s infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* Поле ввода */
+  .input-area {
+    width: calc(100% - 24px);
+    margin: 0 12px 10px;
+    display: flex;
+    gap: 6px;
+    z-index: 15;
+  }
+
+  .input-field {
+    flex: 1;
+    background: rgba(0,20,35,0.9);
+    border: 1px solid rgba(0,255,255,0.25);
+    border-radius: 8px;
+    padding: 7px 10px;
+    color: #b0eeff;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .input-field:focus { border-color: rgba(0,255,255,0.6); }
+
+  .send-btn {
+    background: rgba(0,100,160,0.6);
+    border: 1px solid rgba(0,255,255,0.4);
+    border-radius: 8px;
+    padding: 7px 12px;
+    color: #00ffff;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.2s;
+    -webkit-app-region: no-drag;
+  }
+
+  .send-btn:hover { background: rgba(0, 150, 200, 0.7); }
+
+  /* Mic кнопка */
+  .mic-btn {
+    background: rgba(0, 60, 100, 0.6);
+    border: 1px solid rgba(0,255,255,0.4);
+    border-radius: 8px;
+    padding: 7px 10px;
+    color: #00ffff;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+    -webkit-app-region: no-drag;
+  }
+
+  .mic-btn.active {
+    background: rgba(200, 0, 0, 0.5);
+    border-color: rgba(255, 100, 100, 0.6);
+    color: #ff8080;
+    animation: mic-pulse 0.8s infinite alternate;
+  }
+
+  @keyframes mic-pulse {
+    from { box-shadow: 0 0 6px rgba(255,0,0,0.4); }
+    to   { box-shadow: 0 0 16px rgba(255,0,0,0.8); }
+  }
+
+  /* Нижняя строка */
+  .footer {
+    width: 100%;
+    padding: 2px 16px 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 15;
+  }
+
+  .footer-info {
+    font-size: 9px;
+    color: rgba(0,255,255,0.3);
+    letter-spacing: 1px;
+  }
+
+  .footer-info span { color: rgba(0,255,255,0.6); }
+
+  /* Скрытые состояния */
+  .hidden { display: none; }
+
+  /* Анимация появления */
+  .widget-container {
+    animation: widget-appear 0.5s ease-out;
+  }
+
+  @keyframes widget-appear {
+    from { opacity: 0; transform: scale(0.9) translateY(20px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  /* Drag handle */
+  .header { -webkit-app-region: drag; cursor: move; }
+  .input-field { -webkit-app-region: no-drag; }
+</style>
+</head>
+<body>
+<div class="widget-container" id="widget">
+  <div class="scanlines"></div>
+  <div class="corner corner-tl"></div>
+  <div class="corner corner-tr"></div>
+  <div class="corner corner-bl"></div>
+  <div class="corner corner-br"></div>
+
+  <div class="header">
+    <span class="title">AVI</span>
+    <div class="status-dot" id="statusDot"></div>
+  </div>
+
+  <div class="avatar-zone">
+    <div class="avatar-glow"></div>
+    <img class="avatar-img" id="avatarImg" src="" alt="AVI">
+  </div>
+
+  <div class="state-bar">
+    <span class="state-icon" id="stateIcon">🔵</span>
+    <span class="state-label" id="stateLabel">ГОТОВО</span>
+  </div>
+
+  <div class="speech-bubble" id="speechBubble">
+    <div class="speech-text" id="speechText">Привет! Я Ави. Напиши или скажи что-нибудь.</div>
+  </div>
+
+  <div class="input-area">
+    <button class="mic-btn" id="micBtn" onclick="toggleMic()" title="Голос">🎤</button>
+    <input class="input-field" id="inputField" type="text" placeholder="Напиши сообщение..."
+           onkeydown="if(event.key==='Enter') sendMessage()">
+    <button class="send-btn" onclick="sendMessage()">➤</button>
+  </div>
+
+  <div class="footer">
+    <span class="footer-info">AVI <span>v2.0</span></span>
+    <span class="footer-info" id="ownerInfo">Владелец: <span id="ownerName">—</span></span>
+  </div>
+</div>
+
+<script>
+  let currentState = 'idle';
+  let micActive = false;
+  let avatarBase64 = '';
+
+  // Состояния аватара
+  const stateConfig = {
+    idle:      { icon: '🔵', label: 'ГОТОВО',    avatarClass: '',           color: '#00ffff' },
+    listening: { icon: '🟢', label: 'СЛУШАЮ',    avatarClass: 'listening',  color: '#00ff88' },
+    thinking:  { icon: '🟣', label: 'ДУМАЮ',     avatarClass: 'thinking',   color: '#cc88ff' },
+    speaking:  { icon: '🟡', label: 'ГОВОРЮ',    avatarClass: 'speaking',   color: '#ffdd00' },
+    error:     { icon: '🔴', label: 'ОШИБКА',    avatarClass: '',           color: '#ff4444' },
+  };
+
+  function setState(state, text) {
+    currentState = state;
+    const cfg = stateConfig[state] || stateConfig.idle;
+
+    document.getElementById('stateIcon').textContent = cfg.icon;
+    const lbl = document.getElementById('stateLabel');
+    lbl.textContent = cfg.label;
+    lbl.className = 'state-label' + (state !== 'idle' ? ' active' : '');
+
+    const img = document.getElementById('avatarImg');
+    img.className = 'avatar-img ' + cfg.avatarClass;
+
+    if (text !== undefined && text !== null) {
+      setText(text);
+    }
+
+    // Цвет статус-точки
+    document.getElementById('statusDot').style.background = cfg.color;
+    document.getElementById('statusDot').style.boxShadow = `0 0 8px ${cfg.color}`;
+  }
+
+  function setText(text) {
+    const el = document.getElementById('speechText');
+    el.className = 'speech-text';
+    el.textContent = text;
+  }
+
+  function setTyping(text) {
+    const el = document.getElementById('speechText');
+    el.className = 'speech-text typing';
+    el.textContent = text;
+  }
+
+  function setOwner(name) {
+    document.getElementById('ownerName').textContent = name;
+  }
+
+  function setAvatar(base64Data) {
+    if (base64Data) {
+      document.getElementById('avatarImg').src = 'data:image/gif;base64,' + base64Data;
+    }
+  }
+
+  function sendMessage() {
+    const input = document.getElementById('inputField');
+    const text = input.value.trim();
+    if (!text) return;
+
+    input.value = '';
+    setState('thinking', '...');
+
+    // Вызываем Python
+    try {
+      window.pywebview.api.send_message(text);
+    } catch(e) {
+      console.error('API error:', e);
+    }
+  }
+
+  function toggleMic() {
+    micActive = !micActive;
+    const btn = document.getElementById('micBtn');
+    if (micActive) {
+      btn.classList.add('active');
+      btn.textContent = '🔴';
+      setState('listening', 'Слушаю...');
+      try {
+        window.pywebview.api.start_listening();
+      } catch(e) {}
+    } else {
+      btn.classList.remove('active');
+      btn.textContent = '🎤';
+      try {
+        window.pywebview.api.stop_listening();
+      } catch(e) {}
+    }
+  }
+
+  function updateFromPython(data) {
+    if (data.state) setState(data.state, data.text);
+    if (data.owner) setOwner(data.owner);
+    if (data.avatar_b64 && !avatarBase64) {
+      avatarBase64 = data.avatar_b64;
+      setAvatar(avatarBase64);
+    }
+    if (data.mic_reset) {
+      micActive = false;
+      const btn = document.getElementById('micBtn');
+      btn.classList.remove('active');
+      btn.textContent = '🎤';
+    }
+  }
+
+  // Ждём готовности pywebview API
+  window.addEventListener('pywebviewready', function() {
+    // Запрашиваем начальные данные
+    try {
+      window.pywebview.api.on_widget_ready();
+    } catch(e) {}
+  });
+
+  // Позволяем Python вызывать JS через evaluate_js
+  window.updateState = updateFromPython;
+
+  // Инициализация
+  setState('idle');
+</script>
+</body>
+</html>

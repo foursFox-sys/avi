@@ -1,0 +1,31 @@
+# Secrets
+.env
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# Local databases and logs
+*.db
+*.sqlite
+*.log
+/tmp/
+
+# Local AI assets
+models/
+*.gif
+avatar_anim_frame_*.png
