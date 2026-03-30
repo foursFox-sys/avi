@@ -47,6 +47,12 @@ class Settings:
     agent_max_steps: int = 1  # ← МИНИМУМ (один шаг вперёд)
 
     self_learning_enabled: bool = True
+    self_evolution_enabled: bool = True
+    self_evolution_interval_sec: int = 3600
+    self_evolution_git_enabled: bool = True
+    self_evolution_auto_push: bool = True
+    self_evolution_auto_pr: bool = True
+    self_evolution_branch_prefix: str = "avi-evolve/"
 
 
 
@@ -109,4 +115,10 @@ def load_settings() -> Settings:
         browser_host_allowlist=browser_host_allowlist,
         agent_max_steps=int(os.getenv("AGENT_MAX_STEPS", "1")),
         self_learning_enabled=_to_bool(os.getenv("SELF_LEARNING_ENABLED"), True),
+        self_evolution_enabled=_to_bool(os.getenv("SELF_EVOLUTION_ENABLED"), True),
+        self_evolution_interval_sec=int(os.getenv("SELF_EVOLUTION_INTERVAL_SEC", "3600")),
+        self_evolution_git_enabled=_to_bool(os.getenv("SELF_EVOLUTION_GIT_ENABLED"), True),
+        self_evolution_auto_push=_to_bool(os.getenv("SELF_EVOLUTION_AUTO_PUSH"), True),
+        self_evolution_auto_pr=_to_bool(os.getenv("SELF_EVOLUTION_AUTO_PR"), True),
+        self_evolution_branch_prefix=os.getenv("SELF_EVOLUTION_BRANCH_PREFIX", "avi-evolve/").strip() or "avi-evolve/",
     )

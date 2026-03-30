@@ -13,11 +13,12 @@ def main() -> None:
     settings = load_settings()
     assistant = AssistantOrchestrator(settings)
     assistant.start_background_sync()
+    assistant.start_background_evolution()
 
     voice_mode = settings.voice_enabled
 
     console.print("[bold green]Локальный ассистент запущен.[/]")
-    console.print("Команды: :quit | :voice on | :voice off | :sync | :goal <цель>")
+    console.print("Команды: :quit | :voice on | :voice off | :sync | :goal <цель> | :evolve")
 
     try:
         while True:
@@ -45,6 +46,10 @@ def main() -> None:
                 continue
             if user_text == ":sync":
                 answer = assistant.handle("sync now")
+                console.print(f"[green]Ассистент:[/] {answer}")
+                continue
+            if user_text == ":evolve":
+                answer = assistant.evolve_once()
                 console.print(f"[green]Ассистент:[/] {answer}")
                 continue
             if user_text.startswith(":goal"):

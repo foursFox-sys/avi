@@ -14,6 +14,7 @@ from .memory_store import MemoryStore
 from .planner import RulePlanner
 from .speech import SpeechConfig, SpeechEngine
 from .sync import SyncManager
+from .self_evolution import SelfEvolutionEngine
 
 
 @dataclass
@@ -92,6 +93,12 @@ class AssistantOrchestrator:
             )
         )
         self.sync_manager = SyncManager(self.store, settings.sync_urls)
+        self.evolution_engine = SelfEvolutionEngine(
+            settings=self.settings,
+            store=self.store,
+            sync_manager=self.sync_manager,
+            response_builder=self._generate_response,
+        )
         self.goal_agent = GoalAgent(self.llm, self.planner, max_steps=settings.agent_max_steps)
         self._stop = False
         self._pending_action: PendingAction | None = None
@@ -176,6 +183,39 @@ class AssistantOrchestrator:
         thread = threading.Thread(target=worker, daemon=True)
         thread.start()
 
+    def start_background_evolution(self) -> None:
+        if not self.settings.self_evolution_enabled:
+            return
+
+        def worker() -> None:
+            while not self._stop:
+                try:
+                    self.evolution_engine.run_cycle()
+                except Exception as exc:
+                    self.store.save_interaction("evolution:error", f"{exc}")
+                time.sleep(max(300, self.settings.self_evolution_interval_sec))
+
+        thread = threading.Thread(target=worker, daemon=True)
+        thread.start()
+
+    def evolve_once(self) -> str:
+        result = self.evolution_engine.run_cycle()
+        parts = [
+            f"🧠 Эволюция: +{result.learned_records} знаний",
+            f"Отчет: {result.report_path}",
+        ]
+        if result.branch:
+            parts.append(f"Ветка: {result.branch}")
+        if result.pushed:
+            parts.append("Push: выполнен")
+        if result.pr_url:
+            parts.append(f"PR: {result.pr_url}")
+        if result.notes:
+            parts.append("Логи: " + " | ".join(result.notes[-3:]))
+        msg = "\n".join(parts)
+        self.store.save_interaction("cmd: evolve", msg)
+        return msg
+
     def learn_from_cloud(self) -> str:
         """🌐 Явное обучение от облачных LLM"""
         if not self.cloud_llm:
@@ -241,6 +281,16 @@ class AssistantOrchestrator:
             "кратко, структурно, по делу. Если не уверен, честно сообщи об этом. "
             "Табу: не обсуждай политические темы и вежливо отказывайся от таких запросов."
         )
+
+        evo_patch = self.store.knowledge_context_for_prompt(limit=10)
+        evo_line = ""
+        for src, key, val in evo_patch:
+            if src == "avi.evolution" and key == "prompt_patch":
+                evo_line = val
+                break
+
+        if evo_line:
+            system += f" Эволюционный патч поведения: {evo_line}"
 
         return (
             f"{system}\n\n"

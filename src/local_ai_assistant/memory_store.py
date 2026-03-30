@@ -136,6 +136,24 @@ class MemoryStore:
             ).fetchall()
         return [str(r[0]) for r in rows if r and r[0]]
 
+    def latest_interactions(self, limit: int = 10) -> list[tuple[str, str]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT SUBSTR(user_text, 1, 240), SUBSTR(assistant_text, 1, 480)
+                FROM interactions
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [(r[0], r[1]) for r in rows]
+
+    def knowledge_count(self) -> int:
+        with self._connect() as conn:
+            row = conn.execute("SELECT COUNT(*) FROM knowledge").fetchone()
+        return int(row[0] if row else 0)
+
     def seed_dialog_knowledge(self) -> None:
         entries = [
             (
